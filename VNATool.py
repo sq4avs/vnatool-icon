@@ -24,42 +24,41 @@ else:
 # Ikona programu - wykres Smitha z napisem "VNA Tool"
 # --------------------------
 def generate_app_icon_png(size_px=128):
-    """Generuje w pamięci ikonę programu (siatka wykresu Smitha + napis 'VNA Tool')
-    i zwraca ją jako bajty PNG, gotowe do użycia w tk.PhotoImage."""
+    """Generuje w pamięci ikonę programu (siatka wykresu Smitha) i zwraca ją jako bajty PNG,
+    gotowe do użycia w tk.PhotoImage."""
     fig = plt.figure(figsize=(size_px / 100.0, size_px / 100.0), dpi=100)
     fig.patch.set_alpha(0.0)
     ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
     ax.set_facecolor("none")
-    ax.set_xlim(-1.15, 1.15)
-    ax.set_ylim(-1.32, 1.15)
+    ax.set_xlim(-1.08, 1.08)
+    ax.set_ylim(-1.08, 1.08)
     ax.set_aspect("equal")
     ax.axis("off")
 
     boundary_color = "#13344f"
     grid_color = "#2e75b6"
+    lw_boundary = max(2.0, size_px * 0.035)
+    lw_grid = max(1.0, size_px * 0.013)
 
-    boundary = MplCircle((0.0, 0.0), 1.0, edgecolor=boundary_color, facecolor="white", linewidth=5)
+    boundary = MplCircle((0.0, 0.0), 1.0, edgecolor=boundary_color, facecolor="white", linewidth=lw_boundary)
     ax.add_patch(boundary)
 
     clip_patch = MplCircle((0.0, 0.0), 1.0, transform=ax.transData)
     for r in [0.2, 0.5, 1.0, 2.0]:
         cx, rad = r / (1.0 + r), 1.0 / (1.0 + r)
-        circ = MplCircle((cx, 0.0), rad, edgecolor=grid_color, fill=False, linewidth=1.8)
+        circ = MplCircle((cx, 0.0), rad, edgecolor=grid_color, fill=False, linewidth=lw_grid)
         circ.set_clip_path(clip_patch)
         ax.add_patch(circ)
 
     for sgn in (+1.0, -1.0):
         for x in [0.5, 1.0, 2.0]:
             yc, rad = sgn * (1.0 / x), 1.0 / abs(x)
-            circ = MplCircle((1.0, yc), rad, edgecolor=grid_color, fill=False, linewidth=1.8)
+            circ = MplCircle((1.0, yc), rad, edgecolor=grid_color, fill=False, linewidth=lw_grid)
             circ.set_clip_path(clip_patch)
             ax.add_patch(circ)
 
     # Linia pozioma TYLKO w obrębie okręgu Smitha (od -1 do 1), a nie przez cały rysunek
-    ax.plot([-1.0, 1.0], [0.0, 0.0], color=grid_color, linewidth=1.8)
-
-    ax.text(0.0, -1.26, "VNA Tool", ha="center", va="center",
-            fontsize=19, fontweight="bold", color=boundary_color)
+    ax.plot([-1.0, 1.0], [0.0, 0.0], color=grid_color, linewidth=lw_grid)
 
     buf = io.BytesIO()
     fig.savefig(buf, format="png", transparent=True)
