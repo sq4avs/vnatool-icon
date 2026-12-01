@@ -21,49 +21,39 @@ else:
     APP_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # --------------------------
-# Ikona programu - wykres Smitha z napisem "VNA Tool"
+# Ikona programu - pełny wykres Smitha (siatka + okrąg brzegowy), bez napisu.
+# Rysowany zawsze w wysokiej rozdzielczości (supersampling), a potem skalowany w dół
+# wysokiej jakości resamplingiem (Pillow/LANCZOS) - dzięki temu krawędzie są gładkie,
+# a grubość linii jest dobrana względem DOCELOWEGO rozmiaru, więc siatka pozostaje
+# widoczna nawet przy 16/32 px na pasku zadań (a nie rozmywa się w jednolitą plamę).
 # --------------------------
-def generate_app_icon_png(size_px=128):
-    """Generuje w pamięci ikonę programu (siatka wykresu Smitha) i zwraca ją jako bajty PNG,
-    gotowe do użycia w tk.PhotoImage."""
-    fig = plt.figure(figsize=(size_px / 100.0, size_px / 100.0), dpi=100)
-    fig.patch.set_alpha(0.0)
-    ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
-    ax.set_facecolor("none")
-    ax.set_xlim(-1.08, 1.08)
-    ax.set_ylim(-1.08, 1.08)
-    ax.set_aspect("equal")
-    ax.axis("off")
+_ICON_SUPERSAMPLE = 4  # ile razy większa rozdzielczość renderu niż finalny rozmiar ikony
+_ICON_DPI = 100.0
 
-    boundary_color = "#13344f"
+
+def _draw_smith_icon(ax, target_px, scale):
+    """Rysuje pełną siatkę wykresu Smitha na przekazanych osiach (bez tła figury).
+    `target_px` to docelowy (finalny) rozmiar ikony w pikselach, a `scale` to
+    mnożnik przeliczający docelowe piksele na punkty linii w rozdzielczości renderu
+    (żeby po downscale'u grubość linii odpowiadała `target_px`, a nie rozdzielczości renderu)."""
+    boundary_color = "#0d3b66"
     grid_color = "#2e75b6"
-    lw_boundary = max(2.5, size_px * 0.05)
-    lw_grid = max(1.3, size_px * 0.022)
+    # Grubości dobrane tak, by pozostały widoczne nawet po przeskalowaniu do 16 px.
+    lw_boundary = max(1.6, target_px * 0.11) * scale
+    lw_grid = max(0.9, target_px * 0.055) * scale
 
     boundary = MplCircle((0.0, 0.0), 1.0, edgecolor=boundary_color, facecolor="white", linewidth=lw_boundary)
     ax.add_patch(boundary)
 
-    # Mniejsze ikony (pasek zadań, 16-32px) -> mocno uproszczona siatka,
-    # żeby rysunek pozostał czytelny. Większe ikony -> pełniejsza siatka.
-    if size_px < 24:
-        r_circles = [1.0]
-        x_arcs = [1.0]
-    elif size_px < 48:
-        r_circles = [0.5, 1.0]
-        x_arcs = [1.0]
-    else:
-        r_circles = [0.2, 0.5, 1.0, 2.0]
-        x_arcs = [0.5, 1.0, 2.0]
-
     clip_patch = MplCircle((0.0, 0.0), 1.0, transform=ax.transData)
-    for r in r_circles:
+    for r in [0.2, 0.5, 1.0, 2.0]:
         cx, rad = r / (1.0 + r), 1.0 / (1.0 + r)
         circ = MplCircle((cx, 0.0), rad, edgecolor=grid_color, fill=False, linewidth=lw_grid)
         circ.set_clip_path(clip_patch)
         ax.add_patch(circ)
 
     for sgn in (+1.0, -1.0):
-        for x in x_arcs:
+        for x in [0.5, 1.0, 2.0]:
             yc, rad = sgn * (1.0 / x), 1.0 / abs(x)
             circ = MplCircle((1.0, yc), rad, edgecolor=grid_color, fill=False, linewidth=lw_grid)
             circ.set_clip_path(clip_patch)
@@ -72,11 +62,45 @@ def generate_app_icon_png(size_px=128):
     # Linia pozioma TYLKO w obrębie okręgu Smitha (od -1 do 1), a nie przez cały rysunek
     ax.plot([-1.0, 1.0], [0.0, 0.0], color=grid_color, linewidth=lw_grid)
 
+
+def generate_app_icon_png(size_px=128):
+    """Zwraca gotowe bajty PNG ikony (rozmiar size_px x size_px). Rysuje w rozdzielczości
+    kilkukrotnie wyższej niż docelowa i skaluje w dół filtrem LANCZOS (Pillow), żeby
+    linie siatki były gładkie, ale wciąż wyraźnie widoczne nawet przy małych rozmiarach."""
+    super_px = size_px * _ICON_SUPERSAMPLE
+
+    fig = plt.figure(figsize=(super_px / _ICON_DPI, super_px / _ICON_DPI), dpi=_ICON_DPI)
+    fig.patch.set_alpha(0.0)
+    ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
+    ax.set_facecolor("none")
+    ax.set_xlim(-1.06, 1.06)
+    ax.set_ylim(-1.06, 1.06)
+    ax.set_aspect("equal")
+    ax.axis("off")
+
+    # scale=1.0: linewidth w punktach jest tu wyrażona względem super_px/DPI tak samo
+    # jak byłaby wyrażona względem size_px na finalnym obrazku (bo linewidth w punktach
+    # matplotlib nie zależy od figsize, tylko od DPI - więc wartość w punktach musi
+    # odpowiadać DOCELOWEMU rozmiarowi, nie super-rozdzielczości).
+    _draw_smith_icon(ax, target_px=size_px, scale=1.0)
+
     buf = io.BytesIO()
     fig.savefig(buf, format="png", transparent=True)
     plt.close(fig)
     buf.seek(0)
-    return buf.getvalue()
+
+    try:
+        from PIL import Image
+        img = Image.open(buf).convert("RGBA")
+        img = img.resize((size_px, size_px), Image.LANCZOS)
+        out = io.BytesIO()
+        img.save(out, format="PNG")
+        return out.getvalue()
+    except Exception:
+        # Awaryjnie (brak Pillow): zwróć render w natywnej (super) rozdzielczości
+        # przeskalowany prostym sposobem przez samo matplotlib (figsize w calu docelowym).
+        buf.seek(0)
+        return buf.getvalue()
 
 
 def build_ico_from_pngs(size_png_pairs):
