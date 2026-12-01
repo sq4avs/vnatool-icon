@@ -104,15 +104,11 @@ ICON_PNG_PATHS = {size: os.path.join(APP_DIR, f"vna_icon_{size}.png") for size i
 
 
 def ensure_icon_files():
-    """Zapisuje na dysku pliki ikony programu (PNG w kilku rozmiarach oraz .ico dla Windows),
-    jeśli jeszcze nie istnieją. Plik vna_icon.ico można też wykorzystać jako --icon
-    przy budowaniu .exe (np. PyInstaller), aby nadpisać domyślną ikonę i ikonę na pasku zadań."""
-    missing = (not os.path.exists(ICON_ICO_PATH)) or any(
-        not os.path.exists(p) for p in ICON_PNG_PATHS.values()
-    )
-    if not missing:
-        return
-
+    """Generuje i zapisuje na dysku pliki ikony programu (PNG w kilku rozmiarach oraz .ico
+    dla Windows) - ZAWSZE na nowo przy starcie (nadpisuje ewentualne stare/nieaktualne pliki
+    z poprzednich wersji), żeby zmiany w wyglądzie ikony zawsze się zastosowały.
+    Zwraca słownik {rozmiar: bajty_png} do użycia bezpośrednio w pamięci (bez czytania z dysku).
+    Plik vna_icon.ico można też wykorzystać jako --icon przy budowaniu .exe (np. PyInstaller)."""
     pngs = {}
     for size in ICON_SIZES:
         data = generate_app_icon_png(size)
@@ -130,32 +126,46 @@ def ensure_icon_files():
     except Exception:
         pass
 
+    return pngs
+
 
 def apply_app_icon(root_window):
-    """Ustawia ikonę programu (okno + pasek zadań) zamiast domyślnej ikony Tkintera."""
-    ensure_icon_files()
+    """Ustawia ikonę programu (okno + pasek zadań) zamiast domyślnej ikony Tkintera.
+    Obrazy PNG są brane wprost z pamięci (nie z plików na dysku), żeby ikona zawsze
+    była aktualna, nawet jeśli zapis na dysk się nie uda (np. brak uprawnień)."""
+    pngs = ensure_icon_files()
 
     photo_images = []
     for size in ICON_SIZES:
-        path = ICON_PNG_PATHS.get(size)
-        if path and os.path.exists(path):
+        data = pngs.get(size)
+        if data:
             try:
-                photo_images.append(tk.PhotoImage(file=path))
+                photo_images.append(tk.PhotoImage(data=data, format="png"))
             except Exception:
                 pass
 
-    if photo_images:
-        try:
-            root_window.iconphoto(True, *photo_images)
-            root_window._icon_images_ref = photo_images  # referencja, by uniknąć usunięcia przez GC
-        except Exception:
-            pass
+    def _set_icon():
+        if photo_images:
+            try:
+                root_window.iconphoto(True, *photo_images)
+                root_window._icon_images_ref = photo_images  # referencja, by uniknąć usunięcia przez GC
+            except Exception:
+                pass
 
-    if sys.platform.startswith("win") and os.path.exists(ICON_ICO_PATH):
-        try:
-            root_window.iconbitmap(default=ICON_ICO_PATH)
-        except Exception:
-            pass
+        if sys.platform.startswith("win") and os.path.exists(ICON_ICO_PATH):
+            try:
+                root_window.iconbitmap(default=ICON_ICO_PATH)
+            except Exception:
+                pass
+
+    # Ustaw od razu...
+    _set_icon()
+    # ...i ponownie po w pełni zainicjowaniu okna (niektóre wersje Tcl/Tk na Windows
+    # ignorują zmianę ikony paska zadań, jeśli zostanie ustawiona zbyt wcześnie).
+    try:
+        root_window.after(150, _set_icon)
+    except Exception:
+        pass
 
 # --------------------------
 # Funkcja pomocnicza - formatowanie częstotliwości (DOKŁADNIE 4 CYFRY ZNACZĄCE)
