@@ -2,6 +2,7 @@
 import os
 import sys
 import io
+import struct
 import numpy as np
 import tkinter as tk
 from tkinter import filedialog, ttk, messagebox
@@ -54,7 +55,8 @@ def generate_app_icon_png(size_px=128):
             circ.set_clip_path(clip_patch)
             ax.add_patch(circ)
 
-    ax.axhline(0.0, color=grid_color, linewidth=1.8)
+    # Linia pozioma TYLKO w obrębie okręgu Smitha (od -1 do 1), a nie przez cały rysunek
+    ax.plot([-1.0, 1.0], [0.0, 0.0], color=grid_color, linewidth=1.8)
 
     ax.text(0.0, -1.26, "VNA Tool", ha="center", va="center",
             fontsize=19, fontweight="bold", color=boundary_color)
@@ -64,6 +66,85 @@ def generate_app_icon_png(size_px=128):
     plt.close(fig)
     buf.seek(0)
     return buf.getvalue()
+
+
+def build_ico_from_pngs(size_png_pairs):
+    """Buduje plik .ico (format Windows) na podstawie listy (rozmiar, dane_png).
+    Od Windows Vista plik .ico może bezpośrednio przechowywać obrazy skompresowane jako PNG,
+    więc nie jest potrzebna biblioteka Pillow."""
+    count = len(size_png_pairs)
+    header = struct.pack("<HHH", 0, 1, count)
+    entries = b""
+    data_blob = b""
+    offset = 6 + 16 * count
+    for size, png_bytes in size_png_pairs:
+        w = size if size < 256 else 0
+        h = size if size < 256 else 0
+        entry = struct.pack("<BBBBHHII", w, h, 0, 0, 1, 32, len(png_bytes), offset)
+        entries += entry
+        data_blob += png_bytes
+        offset += len(png_bytes)
+    return header + entries + data_blob
+
+
+ICON_SIZES = (16, 32, 48, 64, 128, 256)
+ICON_ICO_PATH = os.path.join(APP_DIR, "vna_icon.ico")
+ICON_PNG_PATHS = {size: os.path.join(APP_DIR, f"vna_icon_{size}.png") for size in ICON_SIZES}
+
+
+def ensure_icon_files():
+    """Zapisuje na dysku pliki ikony programu (PNG w kilku rozmiarach oraz .ico dla Windows),
+    jeśli jeszcze nie istnieją. Plik vna_icon.ico można też wykorzystać jako --icon
+    przy budowaniu .exe (np. PyInstaller), aby nadpisać domyślną ikonę i ikonę na pasku zadań."""
+    missing = (not os.path.exists(ICON_ICO_PATH)) or any(
+        not os.path.exists(p) for p in ICON_PNG_PATHS.values()
+    )
+    if not missing:
+        return
+
+    pngs = {}
+    for size in ICON_SIZES:
+        data = generate_app_icon_png(size)
+        pngs[size] = data
+        try:
+            with open(ICON_PNG_PATHS[size], "wb") as f:
+                f.write(data)
+        except Exception:
+            pass
+
+    try:
+        ico_bytes = build_ico_from_pngs([(size, pngs[size]) for size in ICON_SIZES])
+        with open(ICON_ICO_PATH, "wb") as f:
+            f.write(ico_bytes)
+    except Exception:
+        pass
+
+
+def apply_app_icon(root_window):
+    """Ustawia ikonę programu (okno + pasek zadań) zamiast domyślnej ikony Tkintera."""
+    ensure_icon_files()
+
+    photo_images = []
+    for size in ICON_SIZES:
+        path = ICON_PNG_PATHS.get(size)
+        if path and os.path.exists(path):
+            try:
+                photo_images.append(tk.PhotoImage(file=path))
+            except Exception:
+                pass
+
+    if photo_images:
+        try:
+            root_window.iconphoto(True, *photo_images)
+            root_window._icon_images_ref = photo_images  # referencja, by uniknąć usunięcia przez GC
+        except Exception:
+            pass
+
+    if sys.platform.startswith("win") and os.path.exists(ICON_ICO_PATH):
+        try:
+            root_window.iconbitmap(default=ICON_ICO_PATH)
+        except Exception:
+            pass
 
 # --------------------------
 # Funkcja pomocnicza - formatowanie częstotliwości (DOKŁADNIE 4 CYFRY ZNACZĄCE)
@@ -2330,7 +2411,7 @@ if __name__ == "__main__":
 
         new_series = build_series_from_data(new_data)
         tab_analysis.update_data(new_data["freqs_MHz"], new_series, save_path=OUTPUT_PNG)
-        root.title(f"VNATool – {BASE_NAME} v.1.00")
+        root.title(f"VNATool – {BASE_NAME} v.1.01")
 
     def on_closing():
         try:
@@ -2343,13 +2424,9 @@ if __name__ == "__main__":
             sys.exit(0)
 
     root = tk.Tk()
-    root.title("VNATool v.1.00")
+    root.title("VNATool v.1.01")
 
-    try:
-        _icon_image = tk.PhotoImage(data=generate_app_icon_png(128))
-        root.iconphoto(True, _icon_image)
-    except Exception:
-        pass  # brak ikony nie powinien blokować startu aplikacji
+    apply_app_icon(root)
 
     root.state('zoomed')
     root.protocol("WM_DELETE_WINDOW", on_closing)
