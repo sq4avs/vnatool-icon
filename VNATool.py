@@ -37,21 +37,33 @@ def generate_app_icon_png(size_px=128):
 
     boundary_color = "#13344f"
     grid_color = "#2e75b6"
-    lw_boundary = max(2.0, size_px * 0.035)
-    lw_grid = max(1.0, size_px * 0.013)
+    lw_boundary = max(2.5, size_px * 0.05)
+    lw_grid = max(1.3, size_px * 0.022)
 
     boundary = MplCircle((0.0, 0.0), 1.0, edgecolor=boundary_color, facecolor="white", linewidth=lw_boundary)
     ax.add_patch(boundary)
 
+    # Mniejsze ikony (pasek zadań, 16-32px) -> mocno uproszczona siatka,
+    # żeby rysunek pozostał czytelny. Większe ikony -> pełniejsza siatka.
+    if size_px < 24:
+        r_circles = [1.0]
+        x_arcs = [1.0]
+    elif size_px < 48:
+        r_circles = [0.5, 1.0]
+        x_arcs = [1.0]
+    else:
+        r_circles = [0.2, 0.5, 1.0, 2.0]
+        x_arcs = [0.5, 1.0, 2.0]
+
     clip_patch = MplCircle((0.0, 0.0), 1.0, transform=ax.transData)
-    for r in [0.2, 0.5, 1.0, 2.0]:
+    for r in r_circles:
         cx, rad = r / (1.0 + r), 1.0 / (1.0 + r)
         circ = MplCircle((cx, 0.0), rad, edgecolor=grid_color, fill=False, linewidth=lw_grid)
         circ.set_clip_path(clip_patch)
         ax.add_patch(circ)
 
     for sgn in (+1.0, -1.0):
-        for x in [0.5, 1.0, 2.0]:
+        for x in x_arcs:
             yc, rad = sgn * (1.0 / x), 1.0 / abs(x)
             circ = MplCircle((1.0, yc), rad, edgecolor=grid_color, fill=False, linewidth=lw_grid)
             circ.set_clip_path(clip_patch)
