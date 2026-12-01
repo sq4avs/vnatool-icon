@@ -18,7 +18,7 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [1/3] Sprawdzanie / instalacja PyInstaller...
+echo [1/3] Sprawdzanie / instalacja PyInstaller i Pillow (do ikony)...
 python -m pip show pyinstaller >nul 2>nul
 if errorlevel 1 (
     python -m pip install --upgrade pyinstaller
@@ -29,6 +29,10 @@ if errorlevel 1 (
     )
 ) else (
     echo       PyInstaller juz zainstalowany.
+)
+python -m pip show pillow >nul 2>nul
+if errorlevel 1 (
+    python -m pip install --upgrade pillow
 )
 
 echo.

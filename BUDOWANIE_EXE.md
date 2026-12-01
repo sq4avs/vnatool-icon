@@ -22,7 +22,7 @@ W repozytorium jest gotowy plik **`vna_icon.ico`** (wykres Smitha, wielkości
 ### Instalacja PyInstaller (jednorazowo)
 
 ```
-pip install pyinstaller
+pip install pyinstaller pillow
 ```
 
 ### Budowanie .exe z ikoną
