@@ -18,7 +18,16 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [1/3] Sprawdzanie / instalacja PyInstaller i Pillow (do ikony)...
+echo [1/4] Sprawdzanie / instalacja bibliotek programu (numpy, scipy, matplotlib, scikit-rf)...
+python -m pip install --upgrade numpy scipy matplotlib scikit-rf
+if errorlevel 1 (
+    echo [BLAD] Nie udalo sie zainstalowac bibliotek programu.
+    pause
+    exit /b 1
+)
+
+echo.
+echo [2/4] Sprawdzanie / instalacja PyInstaller i Pillow (do ikony)...
 python -m pip show pyinstaller >nul 2>nul
 if errorlevel 1 (
     python -m pip install --upgrade pyinstaller
@@ -36,7 +45,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [2/3] Generowanie pliku ikony vna_icon.ico (jesli brakuje)...
+echo [3/4] Generowanie pliku ikony vna_icon.ico (jesli brakuje)...
 python -c "import VNATool as m; m.ensure_icon_files(); print('Ikona OK:', m.ICON_ICO_PATH)"
 if errorlevel 1 (
     echo [BLAD] Nie udalo sie wygenerowac ikony.
@@ -45,7 +54,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [3/3] Budowanie VNATool.exe (PyInstaller)...
+echo [4/4] Budowanie VNATool.exe (PyInstaller)...
 python -m PyInstaller --onefile --windowed --icon=vna_icon.ico --name VNATool VNATool.py
 
 if errorlevel 1 (
